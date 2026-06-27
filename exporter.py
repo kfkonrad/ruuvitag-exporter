@@ -11,6 +11,7 @@ OpenTelemetry Collector's ``prometheus`` receiver, so it covers both.
 
 Usage:
     python exporter.py --config config.yaml
+Pass ``--no-csv`` to skip CSV logging and expose only the metrics endpoint.
 Environment overrides:
     RUUVI_CONFIG   path to config file (default: config.yaml)
 """
@@ -24,7 +25,7 @@ import signal
 import sys
 import time
 from datetime import datetime, timezone
-from typing import Dict
+from typing import Dict, Optional
 
 from prometheus_client import Gauge, start_http_server
 
@@ -106,7 +107,7 @@ class CsvLogger:
         log.debug("logged CSV row for %s (%s)", r.name, r.mac)
 
 
-async def run(config_path: str) -> None:
+async def run(config_path: str, csv_enabled: bool = True) -> None:
     cfg = load_config(config_path)
     tags = cfg["tags"]
     if not tags:
@@ -116,7 +117,11 @@ async def run(config_path: str) -> None:
             config_path,
         )
 
-    csv_logger = CsvLogger(cfg["csv_path"], float(cfg["log_interval_seconds"]))
+    if csv_enabled:
+        csv_logger = CsvLogger(cfg["csv_path"], float(cfg["log_interval_seconds"]))
+    else:
+        csv_logger = None
+        log.info("CSV logging disabled; exporting Prometheus metrics only")
 
     start_http_server(int(cfg["metrics_port"]))
     log.info("Prometheus metrics on :%s/metrics", cfg["metrics_port"])
@@ -142,7 +147,7 @@ async def run(config_path: str) -> None:
         pass
 
 
-async def _consume(gen, cfg, csv_logger: CsvLogger) -> None:
+async def _consume(gen, cfg, csv_logger: Optional["CsvLogger"]) -> None:
     async for mac, data in gen:
         name = name_for(cfg, mac)
         if name is None:
@@ -151,7 +156,8 @@ async def _consume(gen, cfg, csv_logger: CsvLogger) -> None:
         ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
         reading = Reading.from_payload(mac, name, ts, data)
         update_metrics(reading)
-        csv_logger.maybe_log(reading)
+        if csv_logger is not None:
+            csv_logger.maybe_log(reading)
 
 
 def main() -> int:
@@ -162,6 +168,11 @@ def main() -> int:
         help="path to config YAML (default: config.yaml or $RUUVI_CONFIG)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    parser.add_argument(
+        "--no-csv",
+        action="store_true",
+        help="disable writing readings to the CSV file (export Prometheus metrics only)",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -170,7 +181,7 @@ def main() -> int:
     )
 
     try:
-        asyncio.run(run(args.config))
+        asyncio.run(run(args.config, csv_enabled=not args.no_csv))
     except KeyboardInterrupt:
         pass
     return 0

@@ -121,6 +121,22 @@ The `/data` host directory must exist first: `mkdir -p /srv/ruuvi`.
 CSV rows are throttled to one per tag per `log_interval_seconds` (default 60s) so the
 file stays manageable; Prometheus metrics update on every advertisement regardless.
 
+#### Disabling the CSV file
+
+If you only want the Prometheus metrics, append `--no-csv` to skip CSV logging
+entirely. No CSV is written or opened, so you can drop the `/data` volume mount too:
+
+```sh
+docker run -d --name ruuvi \
+  --restart unless-stopped \
+  --privileged \
+  -v /var/run/dbus:/var/run/dbus \
+  -e DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket \
+  -v "$(pwd)"/config.yaml:/config/config.yaml:ro \
+  -p 9105:9105 \
+  ruuvitag-exporter:local --no-csv
+```
+
 > BlueZ doesn't share an adapter well, so run only one consumer at a time — don't run
 > host-level scanning (or a second container) against the same adapter.
 
