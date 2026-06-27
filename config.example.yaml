@@ -1,0 +1,10 @@
+# RuuviTag exporter config.
+# Generate a starting point with: python discover.py --out config.yaml
+
+csv_path: /data/ruuvitag.csv   # where CSV rows are appended
+metrics_port: 9105             # Prometheus/OTel scrape port
+log_interval_seconds: 60       # min seconds between CSV rows per tag
+
+tags:
+  "AA:BB:CC:DD:EE:FF": "living-room"
+  "11:22:33:44:55:66": "bedroom"
