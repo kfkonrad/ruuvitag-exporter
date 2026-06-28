@@ -45,20 +45,22 @@ class OutsideReading:
 
     temperature_c: Optional[float]
     humidity_pct: Optional[float]
+    pressure_hpa: Optional[float]
 
 
 def fetch_current(lat: float, lon: float) -> OutsideReading:
-    """Fetch the current outdoor temperature and relative humidity."""
+    """Fetch the current outdoor temperature, relative humidity and pressure."""
     data = _get_json(
         FORECAST_URL,
         {
             "latitude": lat,
             "longitude": lon,
-            "current": "temperature_2m,relative_humidity_2m",
+            "current": "temperature_2m,relative_humidity_2m,surface_pressure",
         },
     )
     current = data.get("current") or {}
     return OutsideReading(
         temperature_c=current.get("temperature_2m"),
         humidity_pct=current.get("relative_humidity_2m"),
+        pressure_hpa=current.get("surface_pressure"),
     )

@@ -166,6 +166,7 @@ API (no API key) and exposed with a single `location` label:
 | `outside_temperature_celsius` | °C |
 | `outside_humidity_relative_percent` | % |
 | `outside_absolute_humidity_gm3` (derived from temp + RH) | g/m³ |
+| `outside_pressure_hpa` | hPa |
 
 Set `location` in the config to any place name (default `Helsinki`); it is resolved
 to coordinates once at startup. Polling cadence is `weather_interval_seconds`

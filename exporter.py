@@ -72,6 +72,9 @@ M_OUT_ABS_HUMID = Gauge(
     "Outdoor absolute humidity in grams per cubic metre (derived from temp + RH)",
     ["location"],
 )
+M_OUT_PRESSURE = Gauge(
+    "outside_pressure_hpa", "Outdoor surface air pressure in hectopascals", ["location"]
+)
 
 
 def _set(gauge: Gauge, mac: str, name: str, value, *extra_labels) -> None:
@@ -200,6 +203,8 @@ async def _poll_weather(location: str, interval: float, stop: asyncio.Event) -> 
                 M_OUT_TEMP.labels(name).set(reading.temperature_c)
             if reading.humidity_pct is not None:
                 M_OUT_HUMID.labels(name).set(reading.humidity_pct)
+            if reading.pressure_hpa is not None:
+                M_OUT_PRESSURE.labels(name).set(reading.pressure_hpa)
             abs_h = absolute_humidity_gm3(reading.temperature_c, reading.humidity_pct)
             if abs_h is not None:
                 M_OUT_ABS_HUMID.labels(name).set(abs_h)
