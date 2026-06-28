@@ -29,6 +29,7 @@ from typing import Dict, Optional
 
 from prometheus_client import Gauge, start_http_server
 
+import weather
 from ruuvi_common import CSV_HEADER, Reading, load_config, name_for
 
 # RuuviTagSensor import is deferred until after ruuvi_common pins the adapter.
@@ -52,6 +53,14 @@ M_LAST_SEEN = Gauge(
     "ruuvitag_last_seen_timestamp_seconds",
     "Unix timestamp of the last received advertisement (use for staleness alerts)",
     LABELS,
+)
+
+# Outdoor weather (Open-Meteo), labelled by the resolved place name.
+M_OUT_TEMP = Gauge(
+    "outside_temperature_celsius", "Outdoor temperature in degrees Celsius", ["location"]
+)
+M_OUT_HUMID = Gauge(
+    "outside_humidity_relative_percent", "Outdoor relative humidity in percent", ["location"]
 )
 
 
@@ -138,13 +147,58 @@ async def run(config_path: str, csv_enabled: bool = True) -> None:
     gen = RuuviTagSensor.get_data_async(macs)
     consumer = asyncio.ensure_future(_consume(gen, cfg, csv_logger))
 
+    tasks = [consumer]
+    location = cfg.get("location")
+    if location:
+        tasks.append(
+            asyncio.ensure_future(
+                _poll_weather(location, float(cfg["weather_interval_seconds"]), stop)
+            )
+        )
+    else:
+        log.info("No location configured; outdoor weather disabled")
+
     await stop.wait()
     log.info("Shutting down...")
-    consumer.cancel()
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+async def _poll_weather(location: str, interval: float, stop: asyncio.Event) -> None:
+    """Resolve the location once, then poll Open-Meteo until shutdown.
+
+    Network calls are blocking stdlib HTTP, so they run in a thread to avoid
+    stalling the event loop / BLE consumer.
+    """
     try:
-        await consumer
-    except asyncio.CancelledError:
-        pass
+        lat, lon, name = await asyncio.to_thread(weather.geocode, location)
+    except Exception:
+        log.exception("could not resolve location %r; outdoor metrics disabled", location)
+        return
+    log.info("Outdoor weather for %s (%.4f, %.4f) every %ss", name, lat, lon, interval)
+
+    while not stop.is_set():
+        try:
+            reading = await asyncio.to_thread(weather.fetch_current, lat, lon)
+            if reading.temperature_c is not None:
+                M_OUT_TEMP.labels(name).set(reading.temperature_c)
+            if reading.humidity_pct is not None:
+                M_OUT_HUMID.labels(name).set(reading.humidity_pct)
+            log.debug(
+                "outdoor: %s°C, %s%% rh", reading.temperature_c, reading.humidity_pct
+            )
+        except Exception:
+            log.exception("failed to fetch outdoor weather")
+        # Sleep until the next poll, but wake immediately on shutdown.
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+        except asyncio.TimeoutError:
+            pass
 
 
 async def _consume(gen, cfg, csv_logger: Optional["CsvLogger"]) -> None:

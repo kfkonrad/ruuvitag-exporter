@@ -28,6 +28,12 @@ DEFAULT_CONFIG = {
     # times per second; without throttling the CSV would explode. Prometheus
     # metrics are always updated on every reading regardless of this value.
     "log_interval_seconds": 60,
+    # Outdoor weather via the free Open-Meteo API (no API key needed). The
+    # place name is resolved to coordinates once at startup; set to null/empty
+    # to disable outdoor metrics entirely.
+    "location": "Helsinki",
+    # How often to poll Open-Meteo for the current outdoor reading.
+    "weather_interval_seconds": 300,
     # Tags stop being exported (their last_seen stops advancing) when they go
     # away; this is just the map of MAC -> friendly name.
     "tags": {},

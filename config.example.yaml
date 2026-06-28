@@ -5,6 +5,11 @@ csv_path: /data/ruuvitag.csv   # where CSV rows are appended
 metrics_port: 9105             # Prometheus/OTel scrape port
 log_interval_seconds: 60       # min seconds between CSV rows per tag
 
+# Outdoor temp/humidity from the free Open-Meteo API (no API key needed).
+# The name is resolved to coordinates at startup; set to null to disable.
+location: Helsinki
+weather_interval_seconds: 300  # how often to poll Open-Meteo
+
 tags:
   "AA:BB:CC:DD:EE:FF": "living-room"
   "11:22:33:44:55:66": "bedroom"

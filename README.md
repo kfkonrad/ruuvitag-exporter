@@ -157,6 +157,18 @@ All metrics carry the labels `mac` and `name`.
 | `ruuvitag_rssi_dbm` | dBm |
 | `ruuvitag_last_seen_timestamp_seconds` | unix time (for staleness alerts) |
 
+Outdoor conditions are fetched from the free [Open-Meteo](https://open-meteo.com/)
+API (no API key) and exposed with a single `location` label:
+
+| Metric | Unit |
+|---|---|
+| `outside_temperature_celsius` | °C |
+| `outside_humidity_relative_percent` | % |
+
+Set `location` in the config to any place name (default `Helsinki`); it is resolved
+to coordinates once at startup. Polling cadence is `weather_interval_seconds`
+(default 300). Set `location` to null to disable outdoor metrics.
+
 ## Troubleshooting
 
 Bluetooth has to reach from the host's `bluetoothd` through to the container over
