@@ -41,12 +41,7 @@ def absolute_humidity_gm3(temp_c: Optional[float], rh_pct: Optional[float]) -> O
 # ---------------------------------------------------------------------------
 
 DEFAULT_CONFIG = {
-    "csv_path": "/data/ruuvitag.csv",
     "metrics_port": 9105,
-    # Minimum seconds between CSV rows *per tag*. RuuviTags broadcast a few
-    # times per second; without throttling the CSV would explode. Prometheus
-    # metrics are always updated on every reading regardless of this value.
-    "log_interval_seconds": 60,
     # Outdoor weather via the free Open-Meteo API (no API key needed). The
     # place name is resolved to coordinates once at startup; set to null/empty
     # to disable outdoor metrics entirely.
@@ -82,33 +77,12 @@ def name_for(cfg: Dict[str, Any], mac: str) -> Optional[str]:
 # Reading model
 # ---------------------------------------------------------------------------
 
-# CSV columns, in order. Keep this in sync with Reading.as_csv_row().
-CSV_HEADER = [
-    "timestamp",
-    "name",
-    "mac",
-    "temperature_c",
-    "humidity_pct",
-    "pressure_hpa",
-    "battery_v",
-    "acceleration_x_mg",
-    "acceleration_y_mg",
-    "acceleration_z_mg",
-    "movement_counter",
-    "measurement_sequence_number",
-    "tx_power_dbm",
-    "rssi_dbm",
-    "data_format",
-]
-
-
 @dataclass
 class Reading:
     """A single normalised RuuviTag measurement."""
 
     mac: str
     name: str
-    timestamp: str  # ISO-8601, UTC
     temperature_c: Optional[float]
     humidity_pct: Optional[float]
     pressure_hpa: Optional[float]
@@ -123,12 +97,11 @@ class Reading:
     data_format: Optional[int]
 
     @classmethod
-    def from_payload(cls, mac: str, name: str, timestamp: str, data: Dict[str, Any]) -> "Reading":
+    def from_payload(cls, mac: str, name: str, data: Dict[str, Any]) -> "Reading":
         battery_mv = data.get("battery")
         return cls(
             mac=mac.upper(),
             name=name,
-            timestamp=timestamp,
             temperature_c=data.get("temperature"),
             humidity_pct=data.get("humidity"),
             pressure_hpa=data.get("pressure"),
@@ -142,22 +115,3 @@ class Reading:
             rssi_dbm=data.get("rssi"),
             data_format=data.get("data_format"),
         )
-
-    def as_csv_row(self) -> list:
-        return [
-            self.timestamp,
-            self.name,
-            self.mac,
-            self.temperature_c,
-            self.humidity_pct,
-            self.pressure_hpa,
-            self.battery_v,
-            self.acceleration_x_mg,
-            self.acceleration_y_mg,
-            self.acceleration_z_mg,
-            self.movement_counter,
-            self.measurement_sequence_number,
-            self.tx_power_dbm,
-            self.rssi_dbm,
-            self.data_format,
-        ]

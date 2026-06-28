@@ -1,9 +1,7 @@
 # RuuviTag exporter config.
 # Generate a starting point with: python discover.py --out config.yaml
 
-csv_path: /data/ruuvitag.csv   # where CSV rows are appended
 metrics_port: 9105             # Prometheus/OTel scrape port
-log_interval_seconds: 60       # min seconds between CSV rows per tag
 
 # Outdoor temp/humidity from the free Open-Meteo API (no API key needed).
 # The name is resolved to coordinates at startup; set to null to disable.

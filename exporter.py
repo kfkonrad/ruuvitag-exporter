@@ -1,36 +1,30 @@
 #!/usr/bin/env python3
-"""RuuviTag -> CSV + Prometheus/OpenTelemetry exporter.
+"""RuuviTag -> Prometheus/OpenTelemetry exporter.
 
-Reads BLE advertisements from configured RuuviTags and:
-  * appends throttled rows to a CSV file (header written only when the file
-    is empty/new), and
-  * exposes the latest values as Prometheus metrics on an HTTP endpoint.
+Reads BLE advertisements from configured RuuviTags and exposes the latest
+values as Prometheus metrics on an HTTP endpoint.
 
 The Prometheus endpoint is directly scrapeable by Prometheus and by an
 OpenTelemetry Collector's ``prometheus`` receiver, so it covers both.
 
 Usage:
     python exporter.py --config config.yaml
-Pass ``--no-csv`` to skip CSV logging and expose only the metrics endpoint.
 Environment overrides:
     RUUVI_CONFIG   path to config file (default: config.yaml)
 """
 
 import argparse
 import asyncio
-import csv
 import logging
 import os
 import signal
 import sys
 import time
-from datetime import datetime, timezone
-from typing import Dict, Optional
 
 from prometheus_client import Gauge, start_http_server
 
 import weather
-from ruuvi_common import CSV_HEADER, Reading, absolute_humidity_gm3, load_config, name_for
+from ruuvi_common import Reading, absolute_humidity_gm3, load_config, name_for
 
 # RuuviTagSensor import is deferred until after ruuvi_common pins the adapter.
 from ruuvitag_sensor.ruuvi import RuuviTagSensor
@@ -98,39 +92,7 @@ def update_metrics(r: Reading) -> None:
     M_LAST_SEEN.labels(r.mac, r.name).set(time.time())
 
 
-class CsvLogger:
-    """Appends readings to a CSV file, throttled per-tag.
-
-    The header is written only when the target file is missing or empty, so
-    restarts and pre-existing files never duplicate it.
-    """
-
-    def __init__(self, path: str, interval_seconds: float):
-        self.path = path
-        self.interval = interval_seconds
-        self._last_write: Dict[str, float] = {}
-        parent = os.path.dirname(os.path.abspath(path))
-        os.makedirs(parent, exist_ok=True)
-
-    def _needs_header(self) -> bool:
-        return (not os.path.exists(self.path)) or os.path.getsize(self.path) == 0
-
-    def maybe_log(self, r: Reading) -> None:
-        now = time.monotonic()
-        last = self._last_write.get(r.mac)
-        if last is not None and (now - last) < self.interval:
-            return
-        write_header = self._needs_header()
-        with open(self.path, "a", newline="", encoding="utf-8") as fh:
-            writer = csv.writer(fh)
-            if write_header:
-                writer.writerow(CSV_HEADER)
-            writer.writerow(r.as_csv_row())
-        self._last_write[r.mac] = now
-        log.debug("logged CSV row for %s (%s)", r.name, r.mac)
-
-
-async def run(config_path: str, csv_enabled: bool = True) -> None:
+async def run(config_path: str) -> None:
     cfg = load_config(config_path)
     tags = cfg["tags"]
     if not tags:
@@ -139,12 +101,6 @@ async def run(config_path: str, csv_enabled: bool = True) -> None:
             "Run discover.py to generate a config.",
             config_path,
         )
-
-    if csv_enabled:
-        csv_logger = CsvLogger(cfg["csv_path"], float(cfg["log_interval_seconds"]))
-    else:
-        csv_logger = None
-        log.info("CSV logging disabled; exporting Prometheus metrics only")
 
     start_http_server(int(cfg["metrics_port"]))
     log.info("Prometheus metrics on :%s/metrics", cfg["metrics_port"])
@@ -159,7 +115,7 @@ async def run(config_path: str, csv_enabled: bool = True) -> None:
     # tags; unknown ones are logged once at debug level.
     macs = list(tags.keys())
     gen = RuuviTagSensor.get_data_async(macs)
-    consumer = asyncio.ensure_future(_consume(gen, cfg, csv_logger))
+    consumer = asyncio.ensure_future(_consume(gen, cfg))
 
     tasks = [consumer]
     location = cfg.get("location")
@@ -220,17 +176,14 @@ async def _poll_weather(location: str, interval: float, stop: asyncio.Event) -> 
             pass
 
 
-async def _consume(gen, cfg, csv_logger: Optional["CsvLogger"]) -> None:
+async def _consume(gen, cfg) -> None:
     async for mac, data in gen:
         name = name_for(cfg, mac)
         if name is None:
             log.debug("ignoring unknown tag %s", mac)
             continue
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        reading = Reading.from_payload(mac, name, ts, data)
+        reading = Reading.from_payload(mac, name, data)
         update_metrics(reading)
-        if csv_logger is not None:
-            csv_logger.maybe_log(reading)
 
 
 def main() -> int:
@@ -241,11 +194,6 @@ def main() -> int:
         help="path to config YAML (default: config.yaml or $RUUVI_CONFIG)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
-    parser.add_argument(
-        "--no-csv",
-        action="store_true",
-        help="disable writing readings to the CSV file (export Prometheus metrics only)",
-    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -254,7 +202,7 @@ def main() -> int:
     )
 
     try:
-        asyncio.run(run(args.config, csv_enabled=not args.no_csv))
+        asyncio.run(run(args.config))
     except KeyboardInterrupt:
         pass
     return 0

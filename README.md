@@ -2,23 +2,19 @@
 
 [![standard-readme compliant](https://img.shields.io/badge/standard--readme-OK-green.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 
-Export RuuviTag BLE sensor data to CSV and Prometheus on a Linux host.
+Export RuuviTag BLE sensor data to Prometheus on a Linux host.
 
 ## What is ruuvitag-exporter?
 
 `ruuvitag-exporter` reads [RuuviTag](https://ruuvi.com/) BLE sensor advertisements
-on a Linux host and does two things with them:
-
-- appends each reading to a **CSV** file (the header is written only when the file is
-  empty or new), and
-- serves them as a **Prometheus / OpenTelemetry** metrics endpoint (`/metrics` on port
-  `9105`).
+on a Linux host and serves them as a **Prometheus / OpenTelemetry** metrics
+endpoint (`/metrics` on port `9105`).
 
 A separate **discovery** step finds nearby tags and writes a ready-to-edit config —
 you only fill in the friendly names.
 
 ```
-discover  -->  config.yaml (you add names)  -->  exporter  -->  CSV + /metrics
+discover  -->  config.yaml (you add names)  -->  exporter  -->  /metrics
 ```
 
 It runs as a Docker container, threading the host Bluetooth stack through to the
@@ -98,8 +94,7 @@ tags:
 ### Run the exporter
 
 Mount your edited `config.yaml` at `/config/config.yaml` (the image's default
-`RUUVI_CONFIG`) and a host directory at `/data` for the CSV, then publish port `9105`.
-The container is named `ruuvi` and the CSV lives in `/srv/ruuvi` on the host:
+`RUUVI_CONFIG`), then publish port `9105`. The container is named `ruuvi`:
 
 ```sh
 docker run -d --name ruuvi \
@@ -108,33 +103,11 @@ docker run -d --name ruuvi \
   -v /var/run/dbus:/var/run/dbus \
   -e DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket \
   -v "$(pwd)"/config.yaml:/config/config.yaml:ro \
-  -v /srv/ruuvi:/data \
   -p 9105:9105 \
   ruuvitag-exporter:local
 
-# CSV grows at /srv/ruuvi/ruuvitag.csv; metrics at http://<host>:9105/metrics
+# metrics at http://<host>:9105/metrics
 curl -s localhost:9105/metrics | grep ruuvitag_temperature
-```
-
-The `/data` host directory must exist first: `mkdir -p /srv/ruuvi`.
-
-CSV rows are throttled to one per tag per `log_interval_seconds` (default 60s) so the
-file stays manageable; Prometheus metrics update on every advertisement regardless.
-
-#### Disabling the CSV file
-
-If you only want the Prometheus metrics, append `--no-csv` to skip CSV logging
-entirely. No CSV is written or opened, so you can drop the `/data` volume mount too:
-
-```sh
-docker run -d --name ruuvi \
-  --restart unless-stopped \
-  --privileged \
-  -v /var/run/dbus:/var/run/dbus \
-  -e DBUS_SYSTEM_BUS_ADDRESS=unix:path=/var/run/dbus/system_bus_socket \
-  -v "$(pwd)"/config.yaml:/config/config.yaml:ro \
-  -p 9105:9105 \
-  ruuvitag-exporter:local --no-csv
 ```
 
 > BlueZ doesn't share an adapter well, so run only one consumer at a time — don't run

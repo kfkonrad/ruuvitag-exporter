@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY ruuvi_common.py exporter.py discover.py weather.py ./
 
-# Config is mounted in; CSV is written to a mounted volume.
+# Config is mounted in.
 ENV RUUVI_CONFIG=/config/config.yaml \
     RUUVI_BLE_ADAPTER=bleak \
     PYTHONUNBUFFERED=1
