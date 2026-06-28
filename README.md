@@ -148,6 +148,7 @@ All metrics carry the labels `mac` and `name`.
 |---|---|
 | `ruuvitag_temperature_celsius` | °C |
 | `ruuvitag_humidity_relative_percent` | % |
+| `ruuvitag_absolute_humidity_gm3` (derived from temp + RH) | g/m³ |
 | `ruuvitag_pressure_hpa` | hPa |
 | `ruuvitag_battery_volts` | V |
 | `ruuvitag_acceleration_mg` (extra label `axis=x\|y\|z`) | mg |
@@ -164,6 +165,7 @@ API (no API key) and exposed with a single `location` label:
 |---|---|
 | `outside_temperature_celsius` | °C |
 | `outside_humidity_relative_percent` | % |
+| `outside_absolute_humidity_gm3` (derived from temp + RH) | g/m³ |
 
 Set `location` in the config to any place name (default `Helsinki`); it is resolved
 to coordinates once at startup. Polling cadence is `weather_interval_seconds`

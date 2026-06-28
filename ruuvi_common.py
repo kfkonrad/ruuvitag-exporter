@@ -7,6 +7,7 @@ BLE scan) happens in the host's ``bluetoothd``; we only talk to it over the
 system D-Bus socket.
 """
 
+import math
 import os
 
 # Must be set before ``ruuvitag_sensor`` is imported anywhere.
@@ -16,6 +17,24 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 import yaml
+
+
+def absolute_humidity_gm3(temp_c: Optional[float], rh_pct: Optional[float]) -> Optional[float]:
+    """Absolute humidity in g/m³ from temperature (°C) and relative humidity (%).
+
+    Uses the Magnus-formula saturation vapour pressure and the ideal gas law
+    for water vapour, which is the standard approximation behind the usual
+    conversion tables (accurate to well under 0.1 g/m³ for normal conditions).
+    Returns None if either input is missing.
+    """
+    if temp_c is None or rh_pct is None:
+        return None
+    # Saturation vapour pressure (hPa) via Magnus, then actual vapour pressure.
+    sat_hpa = 6.112 * math.exp((17.62 * temp_c) / (243.12 + temp_c))
+    vapour_pa = sat_hpa * 100.0 * (rh_pct / 100.0)
+    # Ideal gas law for water vapour: AH = e / (Rw * T), Rw = 461.5 J/(kg·K).
+    ah_kg_m3 = vapour_pa / (461.5 * (273.15 + temp_c))
+    return ah_kg_m3 * 1000.0  # kg/m³ -> g/m³
 
 # ---------------------------------------------------------------------------
 # Config

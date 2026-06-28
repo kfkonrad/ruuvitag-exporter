@@ -30,7 +30,7 @@ from typing import Dict, Optional
 from prometheus_client import Gauge, start_http_server
 
 import weather
-from ruuvi_common import CSV_HEADER, Reading, load_config, name_for
+from ruuvi_common import CSV_HEADER, Reading, absolute_humidity_gm3, load_config, name_for
 
 # RuuviTagSensor import is deferred until after ruuvi_common pins the adapter.
 from ruuvitag_sensor.ruuvi import RuuviTagSensor
@@ -42,6 +42,11 @@ log = logging.getLogger("ruuvi.exporter")
 LABELS = ["mac", "name"]
 M_TEMP = Gauge("ruuvitag_temperature_celsius", "Temperature in degrees Celsius", LABELS)
 M_HUMID = Gauge("ruuvitag_humidity_relative_percent", "Relative humidity in percent", LABELS)
+M_ABS_HUMID = Gauge(
+    "ruuvitag_absolute_humidity_gm3",
+    "Absolute humidity in grams per cubic metre (derived from temp + RH)",
+    LABELS,
+)
 M_PRESSURE = Gauge("ruuvitag_pressure_hpa", "Air pressure in hectopascals", LABELS)
 M_BATTERY = Gauge("ruuvitag_battery_volts", "Battery voltage in volts", LABELS)
 M_ACCEL = Gauge("ruuvitag_acceleration_mg", "Acceleration in milli-g", LABELS + ["axis"])
@@ -62,6 +67,11 @@ M_OUT_TEMP = Gauge(
 M_OUT_HUMID = Gauge(
     "outside_humidity_relative_percent", "Outdoor relative humidity in percent", ["location"]
 )
+M_OUT_ABS_HUMID = Gauge(
+    "outside_absolute_humidity_gm3",
+    "Outdoor absolute humidity in grams per cubic metre (derived from temp + RH)",
+    ["location"],
+)
 
 
 def _set(gauge: Gauge, mac: str, name: str, value, *extra_labels) -> None:
@@ -72,6 +82,7 @@ def _set(gauge: Gauge, mac: str, name: str, value, *extra_labels) -> None:
 def update_metrics(r: Reading) -> None:
     _set(M_TEMP, r.mac, r.name, r.temperature_c)
     _set(M_HUMID, r.mac, r.name, r.humidity_pct)
+    _set(M_ABS_HUMID, r.mac, r.name, absolute_humidity_gm3(r.temperature_c, r.humidity_pct))
     _set(M_PRESSURE, r.mac, r.name, r.pressure_hpa)
     _set(M_BATTERY, r.mac, r.name, r.battery_v)
     _set(M_ACCEL, r.mac, r.name, r.acceleration_x_mg, "x")
@@ -189,6 +200,9 @@ async def _poll_weather(location: str, interval: float, stop: asyncio.Event) -> 
                 M_OUT_TEMP.labels(name).set(reading.temperature_c)
             if reading.humidity_pct is not None:
                 M_OUT_HUMID.labels(name).set(reading.humidity_pct)
+            abs_h = absolute_humidity_gm3(reading.temperature_c, reading.humidity_pct)
+            if abs_h is not None:
+                M_OUT_ABS_HUMID.labels(name).set(abs_h)
             log.debug(
                 "outdoor: %s°C, %s%% rh", reading.temperature_c, reading.humidity_pct
             )
