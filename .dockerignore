@@ -5,3 +5,4 @@ venv/
 config.yaml
 *.csv
 README.md
+docker-compose.yaml

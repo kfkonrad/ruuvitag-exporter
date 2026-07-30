@@ -1,0 +1,34 @@
+services:
+  # The exporter: reads RuuviTag advertisements via the host's bluetoothd and
+  # serves /metrics on 9105.
+  ruuvi:
+    image: ruuvitag-exporter:local
+    build: .
+    container_name: ruuvi
+    restart: unless-stopped
+    # bleak/dbus-fast needs to reach the host's system bus; the host keeps
+    # owning the adapter, so no host networking or raw HCI access is needed.
+    privileged: true
+    environment:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/var/run/dbus/system_bus_socket
+    volumes:
+      - /var/run/dbus:/var/run/dbus
+      - ./config.yaml:/config/config.yaml:ro
+    ports:
+      - "9105:9105"
+
+  # One-off discovery run: writes/merges config.yaml in this directory.
+  #   docker compose run --rm discover
+  # Only starts when asked for by name, thanks to the profile.
+  discover:
+    image: ruuvitag-exporter:local
+    build: .
+    profiles: ["discover"]
+    privileged: true
+    environment:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/var/run/dbus/system_bus_socket
+    volumes:
+      - /var/run/dbus:/var/run/dbus
+      - .:/out
+    entrypoint: ["python", "discover.py"]
+    command: ["--seconds", "20", "--out", "/out/config.yaml"]
