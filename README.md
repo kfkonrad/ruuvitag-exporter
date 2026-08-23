@@ -27,6 +27,7 @@ container over D-Bus.
   - [Build the image](#build-the-image)
 - [Usage](#usage)
   - [Discover tags & generate config](#discover-tags--generate-config)
+  - [Choosing a Bluetooth adapter](#choosing-a-bluetooth-adapter)
   - [Run the exporter](#run-the-exporter)
   - [Metrics exposed](#metrics-exposed)
 - [Troubleshooting](#troubleshooting)
@@ -98,6 +99,30 @@ tags:
   "C0:FF:EE:00:11:22": "bedroom"
 ```
 
+### Choosing a Bluetooth adapter
+
+With more than one adapter on the host (e.g. a USB adapter alongside an
+onboard radio), pick one explicitly with `bluetooth_adapter` in the config —
+both the exporter and discovery honour it:
+
+```yaml
+bluetooth_adapter: "hci1"   # null/empty = let BlueZ choose its default
+```
+
+`hciconfig -a` lists the adapters and which bus each one is on (e.g. `UART`
+or `USB`). Discovery can override the config for a one-off
+scan, which is the quickest way to compare two adapters:
+
+```sh
+docker compose run --rm discover --seconds 120 --adapter hci0 --stdout
+docker compose run --rm discover --seconds 120 --adapter hci1 --stdout
+```
+
+`--stdout` prints the merged config instead of writing it, so a comparison run
+leaves `config.yaml` alone. Compare the reported `rssi=` values per tag: less
+negative is stronger. Stop the exporter first (`docker compose stop ruuvi`) so it
+isn't scanning at the same time.
+
 ### Run the exporter
 
 With your edited `config.yaml` in place (compose mounts it read-only at
@@ -162,6 +187,11 @@ D-Bus, so most problems are adapter or D-Bus visibility issues:
 - **D-Bus permission denied:** ensure `privileged: true` is still set on the service.
 - **Only one consumer:** BlueZ doesn't share an adapter well — run a single container
   and don't run host-level scanning at the same time.
+- **Some tags missing / only found on long scans:** a tag near the noise floor
+  (`rssi` around -90 and worse) is heard only occasionally, so a 20s scan misses it
+  while a 120s one finds it. Compare adapters (see
+  [Choosing a Bluetooth adapter](#choosing-a-bluetooth-adapter)) before assuming the
+  radio is at fault, and prefer moving the host or the tag closer together.
 
 ## Maintainers
 

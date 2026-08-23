@@ -3,6 +3,10 @@
 
 metrics_port: 9105             # Prometheus/OTel scrape port
 
+# Which host Bluetooth adapter to scan with, e.g. "hci1".
+# null/empty lets BlueZ pick its default adapter.
+bluetooth_adapter: null
+
 # Outdoor temp/humidity from the free Open-Meteo API (no API key needed).
 # The name is resolved to coordinates at startup; set to null to disable.
 location: Helsinki

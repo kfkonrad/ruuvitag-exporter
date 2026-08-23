@@ -114,7 +114,9 @@ async def run(config_path: str) -> None:
     # get_data_async yields (mac, payload) tuples forever. We filter to known
     # tags; unknown ones are logged once at debug level.
     macs = list(tags.keys())
-    gen = RuuviTagSensor.get_data_async(macs)
+    adapter = cfg.get("bluetooth_adapter") or ""
+    log.info("Scanning on %s", adapter or "BlueZ's default adapter")
+    gen = RuuviTagSensor.get_data_async(macs, bt_device=adapter)
     consumer = asyncio.ensure_future(_consume(gen, cfg))
 
     tasks = [consumer]

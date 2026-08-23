@@ -26,12 +26,15 @@ from ruuvitag_sensor.ruuvi import RuuviTagSensor
 log = logging.getLogger("ruuvi.discover")
 
 
-async def scan(seconds: float) -> Dict[str, dict]:
-    """Collect the latest payload per MAC seen within ``seconds``."""
+async def scan(seconds: float, bt_device: str = "") -> Dict[str, dict]:
+    """Collect the latest payload per MAC seen within ``seconds``.
+
+    ``bt_device`` is an hci name (e.g. ``hci1``); empty lets BlueZ choose.
+    """
     seen: Dict[str, dict] = {}
     loop = asyncio.get_running_loop()
     deadline = loop.time() + seconds
-    gen = RuuviTagSensor.get_data_async()
+    gen = RuuviTagSensor.get_data_async(bt_device=bt_device)
     try:
         while loop.time() < deadline:
             remaining = deadline - loop.time()
@@ -81,6 +84,13 @@ def build_config(out_path: str, seen: Dict[str, dict]) -> dict:
     return cfg
 
 
+def _scalar(value) -> str:
+    """Render a config scalar as YAML: quoted string, or ``null`` if unset."""
+    if value is None or value == "":
+        return "null"
+    return '"%s"' % value
+
+
 def write_config(out_path: str, cfg: dict) -> None:
     # Emit a commented, ordered file rather than a bare yaml.dump so it's
     # pleasant to hand-edit.
@@ -89,6 +99,10 @@ def write_config(out_path: str, cfg: dict) -> None:
         "# Replace each tag's value (currently its MAC) with a friendly name.",
         "",
         f"metrics_port: {cfg['metrics_port']}",
+        f"bluetooth_adapter: {_scalar(cfg.get('bluetooth_adapter'))}",
+        "",
+        f"location: {_scalar(cfg.get('location'))}",
+        f"weather_interval_seconds: {cfg['weather_interval_seconds']}",
         "",
         "tags:",
     ]
@@ -102,9 +116,13 @@ def write_config(out_path: str, cfg: dict) -> None:
         fh.write(content)
 
 
-async def run(seconds: float, out_path: str, write: bool) -> None:
-    log.info("scanning for %.0fs ...", seconds)
-    seen = await scan(seconds)
+async def run(seconds: float, out_path: str, write: bool, adapter: str) -> None:
+    # The adapter comes from the CLI if given, else from the config being
+    # merged into, else BlueZ's default.
+    if not adapter and os.path.exists(out_path):
+        adapter = load_config(out_path).get("bluetooth_adapter") or ""
+    log.info("scanning for %.0fs on %s ...", seconds, adapter or "the default adapter")
+    seen = await scan(seconds, adapter)
 
     if not seen:
         log.warning("no RuuviTags heard. Is Bluetooth up and are tags nearby?")
@@ -115,6 +133,7 @@ async def run(seconds: float, out_path: str, write: bool) -> None:
         print("", file=sys.stderr)
 
     cfg = build_config(out_path, seen)
+    cfg["bluetooth_adapter"] = adapter
     if write:
         write_config(out_path, cfg)
         log.info("wrote %s (%d tag(s)) — edit the names, then run exporter.py",
@@ -129,6 +148,11 @@ def main() -> int:
     parser.add_argument("--seconds", type=float, default=20.0, help="scan duration")
     parser.add_argument("--out", default="config.yaml", help="config file to write/merge")
     parser.add_argument(
+        "--adapter",
+        default="",
+        help="hci device to scan with (e.g. hci1); default: config value, else BlueZ's default",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print merged config to stdout instead of writing the file",
@@ -137,7 +161,7 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        asyncio.run(run(args.seconds, args.out, write=not args.stdout))
+        asyncio.run(run(args.seconds, args.out, write=not args.stdout, adapter=args.adapter))
     except KeyboardInterrupt:
         pass
     return 0

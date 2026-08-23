@@ -42,6 +42,9 @@ def absolute_humidity_gm3(temp_c: Optional[float], rh_pct: Optional[float]) -> O
 
 DEFAULT_CONFIG = {
     "metrics_port": 9105,
+    # Which host Bluetooth adapter to scan with (e.g. "hci1"). Empty/null lets
+    # BlueZ pick its default adapter.
+    "bluetooth_adapter": "",
     # Outdoor weather via the free Open-Meteo API (no API key needed). The
     # place name is resolved to coordinates once at startup; set to null/empty
     # to disable outdoor metrics entirely.
